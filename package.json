@@ -1,0 +1,24 @@
+{
+  "name": "chacha-code",
+  "version": "1.0.0",
+  "description": "Chacha Code: an IDE for ali++, a programming language with Turkish keywords",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "build": {
+    "appId": "com.chacha.code",
+    "productName": "Chacha Code",
+    "files": ["main.js", "chacha-code-ide.html", "icon.ico", "icon.png"],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico"
+    }
+  }
+}
