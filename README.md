@@ -55,7 +55,7 @@ Type checking happens at runtime on declared variables: `tam_sayı x = "a"` or `
 Sözdizimi hatası (satır 2): ")" bekleniyordu, "{" bulundu
 ```
 
-Infinite loops and runaway recursion are stopped with an error instead of freezing the IDE. The Problems panel shows syntax errors as you edit, and the debug panel shows the values of global variables after a run.
+Infinite loops and runaway recursion are stopped with an error instead of freezing the IDE. The Problems panel shows syntax errors with their line (after a run, or with its refresh button), and the debug panel shows the values of global variables after a run.
 
 ## IDE features
 
@@ -63,7 +63,7 @@ Infinite loops and runaway recursion are stopped with an error instead of freezi
 - Editor with ali++ syntax highlighting, line numbers, tabs and autocomplete
 - File explorer with sample project (`merhaba.ck`, `faktöriyel.ck`, `hava_hesap.ck`)
 - Output, debug (variables, call list), problems and docs panels
-- Live syntax checking, code formatting, search and replace
+- Syntax checking in the Problems panel, code formatting, search and replace
 - Built-in terminal with simple commands (`yardım` for help)
 - Git, extensions and breakpoint/step controls (UI mock-ups, not functional yet)
 - Dark and light themes
