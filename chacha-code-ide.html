@@ -1607,6 +1607,7 @@
 <!-- NOTIFICATIONS -->
 <div id="notifications"></div>
 
+<script src="alipp.js"></script>
 <script>
 // ── SAMPLE CODE FILES ──
 // ── GLOBAL STATE (hepsi burada, sıra sorunu yok) ──
@@ -1890,100 +1891,75 @@ function getLineOf(code, str) {
 }
 
 // ── RUN CODE ──
+let lastRun = null;   // { vars, functions } of the last successful run
+
 function runCode() {
   const code = document.getElementById('code-textarea').value;
   const output = document.getElementById('output-lines');
   output.innerHTML = '';
+  const out = (text, type) => addOutput(escapeHtml(text), type);
 
-  addOutput('⚡ ali++ derleyici v1.0.0', 'info'); addLog('Çalıştırma başlatıldı: ' + currentFile + '.ck', 'info');
-  addOutput('Derleme başladı…', 'info');
+  out('⚡ ali++ yorumlayıcı v1.1.0', 'info');
+  addLog('Çalıştırma başlatıldı: ' + currentFile + '.ck', 'info');
 
-  setTimeout(() => {
-    addOutput('✓ Sözdizimi analizi tamamlandı', 'success');
-
-    setTimeout(() => {
-      addOutput('✓ Tür denetimi tamamlandı', 'success');
-      addOutput('✓ Optimizasyon uygulandı', 'success');
-
-      setTimeout(() => {
-        addOutput('▶ Program çalıştırılıyor…', 'info');
-        addOutput('─────────────────────────', 'info');
-
-        // Simulate execution
-        interpretCode(code);
-
-        addOutput('─────────────────────────', 'info');
-        addOutput('✓ Program başarıyla tamamlandı (0)', 'success'); addLog('Program tamamlandı (exit 0)', 'ok'); setTimeout(runLinter, 100);
-
-        // Populate debug vars
-        updateDebugVars(code);
-      }, 300);
-    }, 200);
-  }, 150);
-}
-
-function interpretCode(code) {
-  const output = [];
-  const lines = code.split('\n');
-
-  // Very simple interpreter simulation
-  lines.forEach(line => {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('yazdır(')) {
-      const match = trimmed.match(/yazdır\((.+)\)/);
-      if (match) {
-        let val = match[1].trim();
-        // Evaluate simple string literals
-        if (val.startsWith('"') && val.endsWith('"')) {
-          addOutput(val.slice(1,-1), 'out');
-        } else if (val.includes('"')) {
-          // String concatenation approximation
-          let result = val
-            .replace(/"([^"]*)"/g, '$1')
-            .replace(/\s*\+\s*/g, '');
-          addOutput(result, 'out');
-        } else {
-          addOutput(val, 'out');
-        }
-      }
-    }
-  });
-
-  // If no output produced, show a default
-  if (document.getElementById('output-lines').querySelectorAll('.out').length === 0) {
-    addOutput('(Program çıktı üretmedi)', 'info');
+  try {
+    AliPP.parse(code);
+  } catch (e) {
+    out('✕ ' + e.toString(), 'error');
+    addLog(e.toString(), 'error');
+    if (e.line) jumpToLine(e.line - 1);
+    setTimeout(runLinter, 100);
+    return;
   }
+  out('✓ Sözdizimi analizi tamamlandı', 'success');
+  out('▶ Program çalıştırılıyor…', 'info');
+  out('─────────────────────────', 'info');
+
+  const t0 = performance.now();
+  let printed = 0;
+  try {
+    lastRun = AliPP.run(code, {
+      print: line => { printed++; out(line, 'out'); },
+      input: question => window.prompt(question || 'Girdi:', ''),
+    });
+    if (!printed) out('(Program çıktı üretmedi)', 'info');
+    out('─────────────────────────', 'info');
+    const ms = (performance.now() - t0).toFixed(1);
+    out('✓ Program başarıyla tamamlandı (0) — ' + ms + ' ms, ' + lastRun.steps + ' adım', 'success');
+    addLog('Program tamamlandı (exit 0)', 'ok');
+  } catch (e) {
+    if (!(e instanceof AliPP.AliError)) throw e;
+    out('─────────────────────────', 'info');
+    out('✕ ' + e.toString(), 'error');
+    out('Program hata ile sonlandı (1)', 'error');
+    addLog(e.toString(), 'error');
+    if (e.line) jumpToLine(e.line - 1);
+  }
+  setTimeout(runLinter, 100);
+  updateDebugVars(code);
 }
 
 function updateDebugVars(code) {
-  const vars = [];
-  const lines = code.split('\n');
-  lines.forEach(line => {
-    const m = line.match(/^\s*(metin|tam_sayı|ondalık)\s+(\w+)\s*=\s*(.+)/);
-    if (m) {
-      vars.push({ type: m[1], name: m[2], val: m[3].trim().replace(/;$/,'') });
-    }
-  });
-
+  const vars = lastRun ? lastRun.vars : [];
   const el = document.getElementById('debug-vars');
-  el.innerHTML = vars.slice(0,8).map(v => `
+  el.innerHTML = vars.slice(0, 12).map(v => `
     <div class="debug-var">
-      <span class="debug-var-name">${v.name}</span>
-      <span class="debug-var-val">${v.val}</span>
+      <span class="debug-var-name">${escapeHtml(v.name)}</span>
+      <span class="debug-var-val">${escapeHtml(v.value)}</span>
     </div>`).join('') || '<div style="color:var(--text-muted);font-size:12px">Henüz değişken yok</div>';
 
   const stack = document.getElementById('call-stack');
   const fns = [];
-  lines.forEach(line => {
-    const m = line.match(/^\s*fonksiyon\s+(\w+)/);
-    if (m) fns.push(m[1]);
+  code.split('\n').forEach((line, i) => {
+    const m = line.match(/^\s*fonksiyon\s+([\p{L}_][\p{L}\p{N}_]*)/u);
+    if (m) fns.push({ name: m[1], line: i + 1 });
   });
   stack.innerHTML = fns.map((fn, i) => `
     <div class="debug-var">
       <span style="color:var(--text-muted);font-size:10px">${i}</span>
-      <span class="debug-var-name">${fn}()</span>
-      <span class="debug-var-val">${currentFile}.ck:${i*5+1}</span>
-    </div>`).join('') || '<div style="color:var(--text-muted);font-size:12px">Çağrı yok</div>';
+      <span class="debug-var-name">${escapeHtml(fn.name)}()</span>
+      <span class="debug-var-val">${currentFile}.ck:${fn.line}</span>
+    </div>`).join('') || '<div style="color:var(--text-muted);font-size:12px">Fonksiyon yok</div>';
 }
 
 function addOutput(text, type='out') {
@@ -2260,28 +2236,16 @@ function runLinter() {
   const errors = [];
   const warns  = [];
 
+  try {
+    AliPP.parse(code);
+  } catch (e) {
+    errors.push({ ln: e.line || 1, msg: escapeHtml(e.message), type: 'error' });
+  }
   lines.forEach((line, i) => {
-    const ln = i + 1;
-    // Açık parantez kontrolü
-    const openP  = (line.match(/\(/g) || []).length;
-    const closeP = (line.match(/\)/g) || []).length;
-    if (openP !== closeP) warns.push({ ln, msg: 'Parantez uyumsuzluğu olabilir', type: 'warning' });
-    // Açık süslü parantez çifti — satır bazında değil genel kontrol
-    if (line.includes('yazdır(') && !line.includes(')')) {
-      errors.push({ ln, msg: 'yazdır() — kapanış parantezi eksik?', type: 'error' });
-    }
-    // Yorumlar dışında noktalı virgül uyarısı
     if (!line.trim().startsWith('//') && line.trim().endsWith(';')) {
-      warns.push({ ln, msg: 'ali++ noktalı virgül gerektirmez', type: 'info' });
+      warns.push({ ln: i + 1, msg: 'ali++ noktalı virgül gerektirmez', type: 'info' });
     }
   });
-
-  // Genel parantez dengesini kontrol et
-  const allOpen  = (code.match(/\{/g) || []).length;
-  const allClose = (code.match(/\}/g) || []).length;
-  if (allOpen !== allClose) {
-    errors.push({ ln: '—', msg: `Süslü parantez uyumsuzluğu: ${allOpen} açık, ${allClose} kapalı`, type: 'error' });
-  }
 
   const all = [...errors, ...warns];
   const list = document.getElementById('problems-list');
@@ -2773,6 +2737,7 @@ function startDebug() {
 
   // Parse code for variables and functions
   const code = document.getElementById('code-textarea').value;
+  runCode();
   refreshDebugPanel(code);
 
   setTimeout(() => {
@@ -2794,23 +2759,19 @@ function refreshDebugPanel(code) {
   const lines = code.split('\n');
 
   // Variables
-  const vars = [];
-  lines.forEach(line => {
-    const m = line.match(/^\s*(metin|tam_sayı|ondalık)\s+(\w+)\s*=\s*(.+)/);
-    if (m) vars.push({ type: m[1], name: m[2], val: m[3].trim().replace(/;$/,'') });
-  });
+  const vars = (lastRun ? lastRun.vars : []).map(v => ({ type: v.type, name: escapeHtml(v.name), val: escapeHtml(v.value) }));
   const varsEl = document.getElementById('debug-vars-sb');
   if (varsEl) varsEl.innerHTML = vars.slice(0,10).map(v => `
     <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border-radius:4px;background:var(--bg-elevated);margin-bottom:2px;font-family:'JetBrains Mono',monospace;font-size:11.5px">
       <span style="color:var(--syntax-function)">${v.name}</span>
       <span style="color:var(--syntax-type);font-size:10px;margin:0 6px">${v.type}</span>
       <span style="color:var(--syntax-string)">${v.val.length>14?v.val.slice(0,14)+'…':v.val}</span>
-    </div>`).join('') || '<div style="color:var(--text-muted);font-size:12px">Değişken bulunamadı</div>';
+    </div>`).join('') || '<div style="color:var(--text-muted);font-size:12px">Değişken yok — önce programı çalıştırın</div>';
 
   // Call stack
   const fns = [];
   lines.forEach((line, i) => {
-    const m = line.match(/^\s*fonksiyon\s+([a-zA-ZğüşıöçĞÜŞİÖÇ_]\w*)/);
+    const m = line.match(/^\s*fonksiyon\s+([\p{L}_][\p{L}\p{N}_]*)/u);
     if (m) fns.push({ name: m[1], line: i+1 });
   });
   const stackEl = document.getElementById('debug-stack-sb');
@@ -3339,7 +3300,7 @@ function menuAction(action) {
 
     case 'yendenBaslat':
       stopDebug();
-      setTimeout(() => { startDebug(); runCode(); }, 300);
+      setTimeout(() => { startDebug(); }, 300);
       break;
 
     case 'kesimEkle': {
